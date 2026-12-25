@@ -5,6 +5,8 @@ du_lieu/
 __pycache__/
 .venv/
 .pytest_cache/
+.ruff_cache/
+*.egg-info/
 viec/*
 !viec/vi_du_anh.json
 ket_qua/*

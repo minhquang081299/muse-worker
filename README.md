@@ -17,21 +17,21 @@ Chưa có Realtime Voice.
 Cần Python 3.11+ và `ffprobe` (đi kèm FFmpeg; dùng để đo độ dài âm thanh, video).
 
 ```
-pip install -r requirements.txt
+pip install -e .
 ```
 
-Chép `.env.example` thành `.env` và điền `MODEL_API_KEY`. `.env` đã nằm trong `.gitignore`. Biến môi trường có sẵn trong hệ thống được ưu tiên hơn `.env`. Sửa `.env` xong thì tắt rồi bật lại worker.
+Chép `.env.example` thành `.env` và điền `MODEL_API_KEY`. `.env` đã nằm trong `.gitignore`. Biến môi trường có sẵn trong hệ thống được ưu tiên hơn `.env`. Chạy lệnh ở đúng thư mục chứa `.env`. Sửa `.env` xong thì tắt rồi bật lại worker.
 
 ## Dùng
 
 ```
-python muse.py them video vi_du/video.json --xem    # chỉ kiểm tra và báo giá
-python muse.py them video vi_du/video.json          # xếp việc
-python muse.py bat                                  # bật tất cả worker chạy ngầm (hoặc: bat video anh)
-python muse.py xem                                  # tình trạng, tiền đã chi; xem <mã> để xem một việc
-python muse.py tat
-python muse.py lai <mã>                             # gửi lại việc hỏng
-python muse.py huy <mã>                             # bỏ việc chưa gửi
+muse-worker them video vi_du/video.json --xem    # chỉ kiểm tra và báo giá
+muse-worker them video vi_du/video.json          # xếp việc
+muse-worker bat                                  # bật tất cả worker chạy ngầm (hoặc: bat video anh)
+muse-worker xem                                  # tình trạng, tiền đã chi; xem <mã> để xem một việc
+muse-worker tat
+muse-worker lai <mã>                             # gửi lại việc hỏng
+muse-worker huy <mã>                             # bỏ việc chưa gửi
 ```
 
 File JSON là đúng nội dung (body) của API Meta. `image_url`, `audio_url`, `video_url` có thể là đường dẫn trên máy, tính từ thư mục chứa file JSON; worker tự chuyển hoặc tải lên. Riêng `nghe` ghi file vào `audio`. Kết quả nằm ở `du_lieu/ket_qua/`.
@@ -59,16 +59,21 @@ docker compose stop                                             # tắt, làm n�
 
 ## Tránh mất tiền oan
 
-- Mất mạng lúc gửi video: worker dò danh sách video trên Meta, không gửi lần hai. Không chắc thì để `nghi_van`; muốn gửi lại phải thêm `--chac`.
+- Mất mạng lúc gửi video: worker dò danh sách video trên Meta, không gửi lần hai. Không chắc thì để trạng thái `nghi vấn`; muốn gửi lại phải thêm `--chac`.
 - Chỉ tự gửi lại khi Meta báo quá tải (429, 503) hoặc chưa nối được tới Meta.
 - Trần `MUSE_TRAN_NGAY` (mặc định 3 USD/ngày) tính theo giá ước tính trong bảng trên.
 - Chạy trực tiếp bằng Python thì khởi động lại máy phải chạy `bat` lại.
+
+## Sửa và mở rộng
+
+Xem [docs/kien-truc.md](docs/kien-truc.md): mỗi file làm gì, sửa gì ở đâu, cách thêm một API mới.
 
 ## Chạy thử
 
 Dùng máy chủ Meta giả, không tốn tiền:
 
 ```
-pip install pytest
-python -m pytest tests
+pip install -e ".[dev]"
+pytest
+ruff check .
 ```

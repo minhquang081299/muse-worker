@@ -1,6 +1,5 @@
 *
-!requirements.txt
-!muse.py
-!api.py
-!hang.py
-!moi_truong.py
+!pyproject.toml
+!src
+**/__pycache__
+**/*.egg-info
