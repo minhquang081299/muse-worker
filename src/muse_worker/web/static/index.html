@@ -28,16 +28,13 @@
     <form id="chat-form" class="composer">
       <textarea id="chat-input" rows="2" placeholder="Nhắn cho Muse…" aria-label="Tin nhắn"></textarea>
       <div class="row">
-        <select id="chat-model" aria-label="Model">
-          <option value="muse-spark-1.3">Muse Spark 1.3</option>
-          <option value="muse-ember-1.1">Muse Ember 1.1 (rẻ nhất)</option>
-          <option value="muse-wonder-1.0">Muse Wonder 1.0 (mạnh nhất)</option>
-        </select>
+        <select id="chat-model" aria-label="Model"></select>
         <small id="chat-price"></small>
         <button id="chat-send" class="primary">Gửi</button>
       </div>
     </form>
   </section>
+  <section id="panel" class="panel" hidden></section>
   <div id="work" class="work" hidden>
     <form id="form" class="card"></form>
     <section class="results" aria-label="Các việc"><div id="jobs"></div></section>

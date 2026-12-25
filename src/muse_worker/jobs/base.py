@@ -8,6 +8,7 @@ from pathlib import Path
 
 from ..client import MuseClient
 from ..errors import InvalidJob, Rejected, Retryable
+from ..facebook.client import FacebookPage
 from ..media import embed_local_files, resolve_local_files
 from ..store import Job
 
@@ -47,6 +48,7 @@ class Context:
     client: MuseClient
     result_dir: Path
     known_remote_ids: Callable[[], set[str]]
+    open_page: Callable[[int], FacebookPage]
 
     def save(self, name: str, content: bytes | str) -> str:
         """Ghi qua file tạm, để không bao giờ có file kết quả dở dang."""

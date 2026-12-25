@@ -8,6 +8,7 @@ Bộ worker chạy độc lập cho các API Muse của Meta (`api.meta.ai/v1`):
 | `anh` | tạo ảnh; có `images` là sửa ảnh | muse-image-2.0 | 0,01 USD/ảnh |
 | `nghe` | giọng nói thành chữ, tối đa 10 phút/file | muse-voice-transcribe-1.0 | 0,18 USD/giờ |
 | `van_ban` | viết, trả lời bằng chữ | muse-spark-1.3 | theo token |
+| `dang` | đăng chữ, ảnh, video lên kênh Facebook | | miễn phí |
 | `tach` | tách vật thể khỏi ảnh/video (lưu mặt nạ thô) | sam-3.1 | 0,0025 USD/ảnh; 0,0002 USD/khung video, tối thiểu 50 khung |
 
 Chưa có Realtime Voice.
@@ -49,12 +50,42 @@ Với Docker thì giao diện bật sẵn cùng `docker compose up -d`, đổi c
 - Mọi việc vẫn đi qua hàng đợi, nên worker phải đang bật và trần tiền mỗi ngày vẫn có hiệu lực.
 - Chỉ mở được trên chính máy này. Giao diện **không có mật khẩu**, đừng đưa cổng này ra mạng ngoài.
 
+## Kênh Facebook
+
+Thêm kênh ở mục **Kênh** trên giao diện: ID trang, mã truy cập, cách trả lời, thông tin cho Muse, giới hạn mỗi ngày. Mỗi trang là một kênh, thêm được nhiều kênh.
+
+**Mã truy cập** lấy từ ứng dụng của bạn trên https://developers.facebook.com. Dán mã của trang hoặc mã người dùng đều được, mã người dùng được đổi sang mã của trang. Quyền cần có:
+
+| Việc | Quyền |
+|---|---|
+| Đăng bài | `pages_manage_posts`, `pages_read_engagement`, `pages_show_list` |
+| Trả lời tin nhắn | `pages_messaging`, `pages_manage_metadata`, `pages_read_engagement` |
+| Trả lời bình luận | `pages_manage_engagement`, `pages_read_user_content`, `pages_read_engagement` |
+
+Muốn đọc và trả lời **khách không có vai trò trong ứng dụng**, Meta yêu cầu quyền nâng cao (Advanced Access) qua xét duyệt ứng dụng.
+
+**Đăng bài** (mục Đăng Facebook, hoặc nút "Đăng Facebook" dưới ảnh, video vừa tạo): mặc định là chưa công khai. Không tốn tiền Muse.
+
+**Trả lời khách** (mục Trả lời) có ba chế độ, đặt riêng cho tin nhắn và bình luận:
+
+- *Tắt.*
+- *Muse soạn, tôi duyệt rồi mới gửi:* xem, sửa rồi bấm Gửi.
+- *Tự gửi:* có câu báo trả lời tự động ở đầu mỗi cuộc, theo quy định của Meta.
+
+Cách hoạt động:
+
+- Mỗi phút hỏi Facebook một lần, không cần địa chỉ mạng công khai. Chỉ trả lời tin đến sau lúc bật và trong 24 giờ.
+- Muse chỉ dùng thông tin ghi trong kênh. Thiếu thông tin, khiếu nại hay đòi hoàn tiền thì chuyển sang "cần người trả lời".
+- Mỗi tin chỉ trả lời một lần. Mỗi khách tối đa 10 câu một ngày.
+- Mỗi câu soạn là một việc `van_ban`, tính tiền và chịu trần ngày như bình thường. Cần bật cả hai worker `van_ban` và `tra_loi`.
+- Nội dung tin của khách được gửi cho API Muse để soạn. Mã truy cập và tin của khách lưu dạng thường trong `kenh.db`, `jobs.db`, `ket_qua/` trên máy này; danh sách trả lời tự xóa sau 30 ngày, các việc `van_ban` thì không.
+
 ## Chạy bằng Docker
 
 Không cần cài Python hay FFmpeg. Chép `.env.example` thành `.env`, điền khóa, rồi:
 
 ```
-docker compose up -d --build                                    # bật cả 5 worker và giao diện (hoặc: up -d --build web van_ban)
+docker compose up -d --build                                    # bật tất cả worker và giao diện (hoặc: up -d --build web van_ban)
 docker compose run --rm muse them anh /viec/vi_du_anh.json --xem   # chỉ báo giá
 docker compose run --rm muse them anh /viec/vi_du_anh.json
 docker compose run --rm muse xem

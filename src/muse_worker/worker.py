@@ -1,71 +1,44 @@
 """Vòng lặp của một worker: lấy việc, làm một bước, ghi kết quả. Không biết gì về từng API cụ thể."""
-import random
-import signal
-import threading
 import time
 import traceback
 
 from .client import MuseClient
 from .config import Settings
 from .errors import ApiError, Retryable, Uncertain
+from .facebook.client import open_page
+from .facebook.store import ChannelStore
 from .jobs import JobType
 from .jobs.base import Context, Done, Failed, Pending, Running
+from .service import Service
 from .store import Job, JobStore, Status
 
-HEARTBEAT = 5
 MAX_SEND_ATTEMPTS = 6
 RECONCILE_DELAY = 20
 
 
-class Worker:
+class Worker(Service):
     def __init__(self, job_type: JobType, store: JobStore, settings: Settings):
+        super().__init__(job_type.name, store)
         self._type = job_type
-        self._store = store
         self._settings = settings
         self._client = MuseClient(settings.base_url, settings.api_key)
-        self._name = f"{job_type.name}-{random.getrandbits(40)}"  # trong Docker mọi worker đều là pid 1
-        self._stop = threading.Event()
-        self._finished = threading.Event()
+        self._channels = ChannelStore(settings.data_dir)
 
-    def run(self, until_empty: bool = False) -> bool:
-        """Chạy tới khi được yêu cầu dừng. False nếu loại này đã có worker."""
-        if not self._store.register(self._type.name, self._name):
-            return False
-        signal.signal(signal.SIGTERM, lambda *_: self._stop.set())  # docker stop: làm nốt bước đang dở
-        threading.Thread(target=self._keep_beating, daemon=True).start()
-        self._log("bắt đầu", self._name)
-        try:
-            while not self._should_stop():
-                job = self._store.claim(
-                    self._type.name, self._name, self._type.can_reconcile, self._type.max_running
-                )
-                if job:
-                    self._step(job)
-                elif until_empty and not self._store.has_pending(self._type.name):
-                    break
-                else:
-                    self._stop.wait(1)
-        finally:
-            self._finished.set()
-            self._store.unregister(self._type.name, self._name)
-            self._log("đã dừng", self._name)
-        return True
+    def tick(self) -> bool:
+        job = self._store.claim(self._type.name, self._name, self._type.can_reconcile, self._type.max_running)
+        if job:
+            self._step(job)
+        return job is not None
 
-    def _should_stop(self) -> bool:
-        return self._stop.is_set() or self._store.stop_requested(self._type.name, self._name)
-
-    def _keep_beating(self) -> None:
-        while not self._finished.wait(HEARTBEAT):
-            try:
-                self._store.beat(self._type.name, self._name)
-            except Exception as error:
-                self._log("lỗi nhịp tim:", error)
+    def is_empty(self) -> bool:
+        return not self._store.has_pending(self._type.name)
 
     def _step(self, job: Job) -> None:
         context = Context(
             client=self._client,
             result_dir=self._settings.result_dir / f"{job.id:05d}_{job.type}",
             known_remote_ids=self._store.known_remote_ids,
+            open_page=lambda channel_id: open_page(self._channels, channel_id, self._settings.facebook_url),
         )
         action = {
             Status.SENDING: self._type.send,
@@ -82,7 +55,7 @@ class Worker:
         self._store.release(job.id, **changes)
         if job.status == Status.SENDING or "status" in changes or changes.get("error"):
             detail = changes.get("error") or changes.get("files") or ""
-            self._log(f"#{job.id} {job.status} -> {changes.get('status', job.status)}", detail)
+            self.log(f"#{job.id} {job.status} -> {changes.get('status', job.status)}", detail)
 
     @staticmethod
     def _after_success(outcome: Done | Failed | Running | Pending) -> dict:
@@ -120,7 +93,3 @@ class Worker:
         if job.status == Status.SENDING:
             return dict(status=Status.UNCERTAIN, error=message)
         return dict(attempts=job.attempts + 1, not_before=time.time() + 60, error=message)
-
-    @staticmethod
-    def _log(*parts) -> None:
-        print(time.strftime("%d/%m %H:%M:%S"), *parts, flush=True)

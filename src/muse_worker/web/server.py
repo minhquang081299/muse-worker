@@ -12,7 +12,8 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from ..errors import ConfigError, InvalidJob
-from .api import MAX_UPLOAD, NotFound, WebApi
+from .api import MAX_UPLOAD, WebApi
+from .errors import NotFound
 
 LOCAL_HOSTS = ("127.0.0.1", "localhost")
 REQUIRED_HEADER = "X-Muse-Worker"
@@ -21,6 +22,8 @@ CHUNK = 1 << 16
 STATIC = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+    "/lib.js": ("lib.js", "text/javascript; charset=utf-8"),
+    "/channels.js": ("channels.js", "text/javascript; charset=utf-8"),
     "/style.css": ("style.css", "text/css; charset=utf-8"),
 }
 RESULT_TYPES = {
@@ -83,6 +86,10 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, content_type, resources.files(__package__).joinpath("static", name).read_bytes())
         elif url.path == "/api/state":
             self._json(200, self.api.state())
+        elif url.path == "/api/channels":
+            self._json(200, {"channels": self.api.channels.all()})
+        elif url.path == "/api/replies":
+            self._json(200, {"replies": self.api.channels.replies()})
         elif match := re.fullmatch(r"/api/jobs/(\d{1,15})", url.path):
             self._json(200, self.api.job(int(match[1])))
         elif match := re.fullmatch(r"/api/jobs/(\d{1,15})/files/(\d{1,3})", url.path):
@@ -103,6 +110,13 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200, self.api.submit(body))
         elif url.path == "/api/workers":
             self._json(200, self.api.set_workers(body))
+        elif url.path == "/api/channels":
+            self._json(200, {"channels": self.api.channels.save(body)})
+        elif match := re.fullmatch(r"/api/channels/(\d{1,15})/delete", url.path):
+            self._json(200, {"channels": self.api.channels.delete(int(match[1]))})
+        elif match := re.fullmatch(r"/api/replies/(\d{1,15})/(send|skip)", url.path):
+            reply_id, channels = int(match[1]), self.api.channels
+            self._json(200, channels.send(reply_id, body) if match[2] == "send" else channels.skip(reply_id))
         elif match := re.fullmatch(r"/api/jobs/(\d{1,15})/(retry|cancel)", url.path):
             job_id = int(match[1])
             self._json(200, self.api.retry(job_id, body) if match[2] == "retry" else self.api.cancel(job_id))

@@ -1,3 +1,6 @@
+import { $, call, control, el, fileUrl, MODELS, notice, readText, usd } from "./lib.js";
+import { channelOptions, loadChannels, PANELS } from "./channels.js";
+
 // Mỗi loại việc là một mục trong TYPES. Thêm loại mới: thêm một mục ở đây.
 const PROMPT = { name: "prompt", label: "Mô tả", kind: "text", required: true };
 const TYPES = {
@@ -40,66 +43,55 @@ const TYPES = {
       input: [{ type: "message", role: "user", content: [{ type: "input_text", text }, { type: "input_image", ...imageUrl(image[0]) }] }],
     }),
   },
+  dang: {
+    label: "Đăng Facebook", hint: "Đăng chữ, ảnh hoặc video lên một kênh. Không tốn tiền Muse.", action: "Đăng",
+    fields: [
+      { name: "channel", label: "Kênh", kind: "choice", options: channelOptions, required: true },
+      { name: "message", label: "Nội dung", kind: "text" },
+      { name: "file", label: "Ảnh hoặc video (không bắt buộc)", kind: "files", accept: ".png,.jpg,.jpeg,.mp4,.mov" },
+      { name: "public", label: "Ai xem được", kind: "choice", options: [["", "Chưa công khai (xem lại trước)"], ["1", "Công khai ngay"]] },
+    ],
+    body: ({ channel, message, file, public: open }) => ({
+      channel: Number(channel), message, public: open === "1",
+      ...(file.length ? { file: file[0] } : picked && { from_job: [picked.job, picked.number] }),
+    }),
+    confirm: ({ body }) => !body.public || confirm("Đăng công khai ngay, mọi người đều thấy. Đăng?"),
+  },
 };
 const WAITING = ["queued", "sending", "running", "reconciling"];
 const RETRY = ["failed", "cancelled", "uncertain"];
 const CHAT_KEY = "muse-worker-chat";
 
-const $ = (id) => document.getElementById(id);
 const imageUrl = (path) => ({ image_url: path });
-const usd = (value) => `${value.toLocaleString("vi-VN", { minimumFractionDigits: 2, maximumFractionDigits: 4 })} USD`;
 let current = "van_ban";
 let state = null;
-
-// Tạo phần tử. Chữ luôn đi qua textContent nên nội dung lạ không chạy được thành mã.
-function el(tag, props = {}, ...children) {
-  const node = Object.assign(document.createElement(tag), props);
-  node.append(...children.filter(Boolean));
-  return node;
-}
-
-async function call(path, body) {
-  const options = body === undefined ? {} : {
-    method: "POST",
-    headers: { "X-Muse-Worker": "1" },
-    body: body instanceof Blob ? body : JSON.stringify(body),
-  };
-  let response;
-  try {
-    response = await fetch(path, options);
-  } catch {
-    throw new Error("Mất kết nối với muse-worker");
-  }
-  const result = await response.json();
-  if (!response.ok) throw new Error(result.error);
-  return result;
-}
-
-const fileUrl = (job, number) => `/api/jobs/${job.id}/files/${number}`;
-const readText = async (job) => {
-  const response = await fetch(fileUrl(job, 0));
-  if (!response.ok) throw new Error("Không đọc được file kết quả");
-  return response.text();
-};
+let picked = null; // file kết quả đang chọn để đăng: { job, number, name }
 
 // ---- khung chung
 
 function show(type) {
   current = type;
   const isChat = type === "van_ban";
-  $("title").textContent = TYPES[type].label;
-  $("hint").textContent = TYPES[type].hint;
+  const panel = PANELS[type];
+  if (type !== "dang") picked = null;
+  $("title").textContent = VIEWS[type].label;
+  $("hint").textContent = VIEWS[type].hint;
+  $("panel").hidden = !panel;
   $("chat").hidden = $("new-chat").hidden = !isChat;
-  $("work").hidden = isChat;
-  if (!isChat) { buildForm(); $("jobs").replaceChildren(); cards.clear(); }
+  $("work").hidden = isChat || Boolean(panel);
+  if (panel) panel.open($("panel"));
+  else if (!isChat) { buildForm(); $("jobs").replaceChildren(); cards.clear(); }
   render();
 }
 
+const VIEWS = { ...TYPES, ...PANELS };
 const tabs = {};
-for (const [type, { label }] of Object.entries(TYPES)) {
+for (const [type, { label }] of Object.entries(VIEWS)) {
   const dot = el("span", { className: "dot" });
-  const button = el("button", { type: "button", onclick: () => show(type) }, label, dot);
-  tabs[type] = { button, dot };
+  const count = el("span", { className: "count", hidden: true });
+  if (type === "kenh") dot.hidden = true; // chỉ là cấu hình, không có worker
+  const button = el("button", { type: "button", onclick: () => show(type) }, el("span", {}, label, " ", count), dot);
+  tabs[type] = { button, dot, count };
   $("nav").append(button);
 }
 
@@ -112,26 +104,24 @@ function render() {
     dot.title = on ? "worker đang bật" : "worker đang tắt";
   }
   if (!state) return;
+  tabs.tra_loi.count.hidden = !state.waiting;
+  tabs.tra_loi.count.textContent = state.waiting;
   $("spent").textContent = usd(state.spent);
   $("meter").value = Math.min(1, state.spent / (state.limit || 1));
   $("limit").textContent = `Trần mỗi ngày ${usd(state.limit)}`;
   const on = state.workers[current];
-  $("power").hidden = !state.can_manage;
+  $("power").hidden = !state.can_manage || current === "kenh";
   $("power").textContent = on ? "Tắt worker" : "Bật worker";
   notice(!state.has_key ? "Chưa có khóa. Điền MODEL_API_KEY vào file .env rồi khởi động lại."
-    : !on ? `Worker này đang tắt nên việc gửi vào sẽ nằm chờ.${state.can_manage ? "" : " Bật bằng: docker compose up -d"}` : "");
-  if (current !== "van_ban") renderJobs();
-}
-
-function notice(text) {
-  $("notice").hidden = !text;
-  if ($("notice").textContent !== text) $("notice").textContent = text;
+    : !on && current !== "kenh" ? `Worker này đang tắt nên việc gửi vào sẽ nằm chờ.${state.can_manage ? "" : " Bật bằng: docker compose up -d"}` : "");
+  if (current in TYPES && current !== "van_ban") renderJobs();
 }
 
 async function refresh() {
   try {
     state = await call("/api/state");
     render();
+    await PANELS[current]?.refresh?.();
     await updateChat();
   } catch (error) {
     notice(error.message);
@@ -152,7 +142,7 @@ $("power").onclick = async () => {
 // ---- biểu mẫu tạo việc
 
 function buildForm() {
-  const { fields, action, body } = TYPES[current];
+  const { fields, action, body, confirm: agree } = TYPES[current];
   const type = current;
   const inputs = {};
   const uploads = new Map();
@@ -162,18 +152,9 @@ function buildForm() {
   const submit = el("button", { className: "primary", textContent: action });
 
   const controls = fields.map((field) => {
-    const input = inputs[field.name] = {
-      text: () => el("textarea", { rows: 5 }),
-      line: () => el("input", { type: "text" }),
-      number: () => el("input", { type: "number", min: field.min, max: field.max, value: field.value, required: true }),
-      files: () => el("input", { type: "file", accept: field.accept, multiple: !!field.multiple }),
-      choice: () => el("select", {}, ...field.options.map((option) => {
-        const [value, label] = Array.isArray(option) ? option : [option, option];
-        return el("option", { value, textContent: label });
-      })),
-    }[field.kind]();
-    if (field.required) input.required = true;
-    return el("label", {}, field.label, input);
+    const { input, label } = control(field);
+    inputs[field.name] = input;
+    return label;
   });
 
   async function upload(file) {
@@ -212,6 +193,9 @@ function buildForm() {
     }, 400);
   }
 
+  if (type === "dang" && picked) controls.push(el("p", {}, `File đăng: ${picked.name} của việc #${picked.job} `,
+    el("button", { type: "button", textContent: "Bỏ", onclick: () => { picked = null; buildForm(); } })));
+  if (type === "dang" && !channelOptions.length) error.textContent = "Chưa có kênh nào đang bật. Thêm ở mục Kênh.";
   $("form").replaceChildren(...controls, error, el("div", { className: "row" }, price, submit));
   $("form").oninput = preview;
   $("form").onsubmit = async (event) => {
@@ -219,8 +203,11 @@ function buildForm() {
     submit.disabled = true;
     error.textContent = "";
     try {
-      await call("/api/jobs", await request());
-      await refresh();
+      const job = await request();
+      if (!agree || agree(job)) {
+        await call("/api/jobs", job);
+        await refresh();
+      }
     } catch (problem) {
       error.textContent = problem.message;
     }
@@ -248,9 +235,18 @@ function jobCard(job) {
   const links = el("div", { className: "links" });
   const previews = job.files.map((name, number) => {
     const url = fileUrl(job, number);
+    if (/\.(png|jpe?g|mp4)$/.test(name)) links.append(el("a", {
+      href: "#", textContent: "Đăng Facebook",
+      onclick: (event) => { event.preventDefault(); picked = { job: job.id, number, name }; show("dang"); },
+    }));
     links.append(el("a", { href: url, download: `${job.id}_${name}`, textContent: `Tải ${name}` }));
     if (/\.(png|jpe?g|webp)$/.test(name)) return el("img", { src: url, alt: job.title, loading: "lazy" });
     if (name.endsWith(".mp4")) return el("video", { src: url, controls: true, preload: "metadata" });
+    if (name === "bai_dang.json") {
+      const link = el("a", { target: "_blank", rel: "noopener noreferrer", textContent: "Xem trên Facebook" });
+      call(url).then((post) => { link.href = post.link; }, () => link.remove());
+      return link;
+    }
     if (name === "loi.txt") {
       const text = el("pre");
       readText(job).then((content) => { text.textContent = content; }, (error) => { text.textContent = error.message; });
@@ -276,7 +272,9 @@ function jobCard(job) {
     job.files.length > 0 && links,
     job.status === "queued" && act("Hủy", "cancel"),
     RETRY.includes(job.status) && act("Gửi lại", "retry", { sure: unsure },
-      unsure ? "Meta có thể đã nhận và tính tiền việc này. Gửi lại có thể mất tiền lần hai. Vẫn gửi?" : ""));
+      !unsure ? ""
+        : job.type === "dang" ? "Bài có thể đã lên trang. Hãy mở trang xem trước, gửi lại có thể thành hai bài. Vẫn gửi?"
+          : "Meta có thể đã nhận và tính tiền việc này. Gửi lại có thể mất tiền lần hai. Vẫn gửi?"));
 }
 
 // ---- chat: mỗi tin là một việc van_ban, kèm cả đoạn trước để Muse nhớ
@@ -383,6 +381,8 @@ $("new-chat").onclick = () => {
   $("chat-input").focus();
 };
 
+$("chat-model").append(...MODELS.map(([value, textContent]) => el("option", { value, textContent })));
+await loadChannels().catch((error) => notice(error.message));
 show(current);
 renderChat();
 (async function loop() {

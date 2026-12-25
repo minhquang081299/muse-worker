@@ -25,6 +25,13 @@ muse-worker them  ->  jobs/<loại>.prepare()  ->  hàng đợi SQLite
 | `media.py` | file trên máy: đo độ dài, đổi sang dạng Meta nhận | thêm loại file |
 | `config.py` | đọc `.env` và biến môi trường | thêm cấu hình |
 | `cli.py`, `background.py` | các lệnh; bật worker chạy ngầm | thêm, sửa lệnh |
+| `service.py`, `services.py` | khung tiến trình chạy ngầm; danh sách tiến trình | thêm một tiến trình mới |
+| `database.py` | mở SQLite | hiếm |
+| `jobs/post.py` | việc đăng bài | đổi cách đăng |
+| `facebook/client.py` | các lệnh Graph API | Meta đổi API hoặc phiên bản |
+| `facebook/store.py` | cấu hình kênh, hàng chờ trả lời | thêm mục cấu hình cho kênh |
+| `facebook/replier.py` | đọc tin, nhờ Muse soạn, gửi | đổi cách trả lời khách |
+| `web/channels.py` | thao tác kênh và trả lời của giao diện | thêm chức năng cho kênh |
 | `web/api.py` | thao tác của giao diện, kiểm tra file | thêm chức năng cho giao diện |
 | `web/server.py` | HTTP, chặn yêu cầu từ trang khác | hiếm |
 | `web/static/` | trang web (HTML, CSS, JS thuần, không cần build) | sửa giao diện |
@@ -33,8 +40,10 @@ muse-worker them  ->  jobs/<loại>.prepare()  ->  hàng đợi SQLite
 Ranh giới cần giữ:
 
 - `worker.py` và `store.py` không biết gì về từng API. Không viết `if loại == "video"` ở đó.
-- Chỉ `client.py` gọi mạng và biết khóa API.
-- Chỉ `store.py` viết SQL.
+- Chỉ `client.py` và `facebook/client.py` gọi mạng.
+- Chỉ `store.py` và `facebook/store.py` viết SQL.
+- Mã truy cập trang không được ra khỏi `facebook/`: không đưa vào giao diện, log hay nội dung việc.
+- `facebook/replier.py` nhờ Muse soạn qua hàng đợi, không gọi thẳng, để trần tiền luôn có hiệu lực.
 
 - `web/` không gửi gì tới Meta. Nó chỉ xếp việc vào hàng đợi như lệnh `them`.
 - Trong `app.js`, chữ lấy từ người dùng hoặc từ Muse phải đi qua `textContent`, không dùng `innerHTML`.
@@ -64,6 +73,15 @@ Meta không có cơ chế chống gửi trùng, nên lỗi khi gửi được ch
 
 Giá ước tính được ghi vào trần ngày trước khi gửi, sau đó thay bằng giá thật nếu tính được.
 
+## Một tin của khách đi qua đâu
+
+```
+writing (Muse soạn) -> review (chờ duyệt) -> approved -> sending -> sent
+        |          \-> approved (chế độ tự gửi)            |-> failed     (chắc chắn chưa gửi)
+        |-> needs_person (Muse không tự trả lời được)       '-> uncertain  (có thể đã gửi, không gửi lại)
+        '-> skipped (đã có người trả lời, khách nhắn tin mới hơn, quá 24 giờ)
+```
+
 ## Thêm một API mới
 
 1. Tạo `jobs/<tên>.py`:
@@ -92,6 +110,6 @@ API phải chờ (như video) thì `send` trả `Running(mã, số giây)` và v
 
 ## Bộ thử
 
-Dùng máy chủ Meta giả trong `tests/conftest.py`, không tốn tiền: `test_jobs.py` (từng API), `test_money.py` (không trả tiền hai lần), `test_cli.py` (lệnh thật), `test_web.py` (giao diện). GitHub tự chạy sau mỗi lần đẩy code.
+Dùng máy chủ Meta giả trong `tests/conftest.py`, không tốn tiền: `test_jobs.py` (từng API), `test_money.py` (không trả tiền hai lần), `test_cli.py` (lệnh thật), `test_web.py` (giao diện), `test_facebook.py` (kênh, dùng Facebook giả trong `fake_facebook.py`). GitHub tự chạy sau mỗi lần đẩy code.
 
 Đổi bảng trong `store.py` thì file `jobs.db` cũ không tự cập nhật: phải viết bước chuyển đổi hoặc bắt đầu bằng kho mới.

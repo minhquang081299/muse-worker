@@ -83,6 +83,17 @@ def test_files_outside_uploads_are_refused(web, bench):
         assert web("POST", "/api/jobs", {"type": "nghe", "body": {"audio": path}})[0] == 400
 
 
+def test_job_result_can_be_posted(web, bench):
+    web("POST", "/api/jobs", {"type": "anh", "body": {"prompt": "p"}})
+    bench.work("anh")
+    body = {"channel": 1, "message": "Chào", "from_job": [1, 0]}
+    status, job = web("POST", "/api/jobs", {"type": "dang", "body": body})
+    assert status == 200 and bench.store.get(job["id"]).body["file"].endswith("1.png")
+    assert web("POST", "/api/jobs", {"type": "dang", "body": {**body, "from_job": [1, 9]}})[0] == 404
+    assert web("GET", "/api/channels")[1] == {"channels": []} and web("GET", "/api/replies")[1] == {"replies": []}
+    assert web("GET", "/lib.js")[0] == 200 and web("GET", "/channels.js")[0] == 200
+
+
 def test_key_is_never_sent_to_the_page(web, bench):
     state = web("GET", "/api/state")[1]
     assert state["has_key"] is True

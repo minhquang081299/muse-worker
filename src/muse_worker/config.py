@@ -6,6 +6,7 @@ from pathlib import Path
 from .errors import ConfigError
 
 DEFAULT_URL = "https://api.meta.ai/v1"
+DEFAULT_FACEBOOK_URL = "https://graph.facebook.com/v27.0"
 DEFAULT_DAILY_LIMIT = 3.0
 
 
@@ -40,6 +41,7 @@ class Settings:
     daily_limit: float
     data_dir: Path
     result_dir: Path
+    facebook_url: str = DEFAULT_FACEBOOK_URL
     external_workers: bool = False  # Docker bật tắt worker, không phải chương trình này
 
     @classmethod
@@ -57,6 +59,7 @@ class Settings:
         return cls(
             api_key=(get("MODEL_API_KEY") or _read_windows_user_env("MODEL_API_KEY")).strip(),
             base_url=(get("MUSE_URL") or DEFAULT_URL).rstrip("/"),
+            facebook_url=(get("MUSE_FACEBOOK_URL") or DEFAULT_FACEBOOK_URL).rstrip("/"),
             daily_limit=daily_limit,
             data_dir=data_dir,
             result_dir=Path(get("MUSE_KET_QUA") or data_dir / "ket_qua").resolve(),

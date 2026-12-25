@@ -21,6 +21,8 @@ services:
   nghe: { <<: *worker, command: [chay, nghe] }
   van_ban: { <<: *worker, command: [chay, van_ban] }
   tach: { <<: *worker, command: [chay, tach] }
+  dang: { <<: *worker, command: [chay, dang] }          # đăng bài lên Facebook
+  tra_loi: { <<: *worker, command: [chay, tra_loi] }    # trả lời tin nhắn, bình luận
   web:                         # giao diện: http://127.0.0.1:8787, chỉ mở được trên máy này
     <<: *worker
     command: [web, --host, 0.0.0.0]

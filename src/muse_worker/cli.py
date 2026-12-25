@@ -9,10 +9,10 @@ from . import background
 from .config import Settings
 from .errors import ConfigError, InvalidJob
 from .jobs import JOB_TYPES
+from .services import SERVICES, create
 from .store import STATUS_LABELS, JobStore, Status
 from .web.api import WebApi
 from .web.server import create_server
-from .worker import Worker
 
 
 class App:
@@ -37,12 +37,12 @@ class App:
 
     def run(self, args) -> None:
         self.settings.require_key()
-        if not Worker(JOB_TYPES[args.type], self.store, self.settings).run(args.until_empty):
+        if not create(args.type, self.store, self.settings).run(args.until_empty):
             sys.exit(f"worker {args.type} đang chạy")
 
     def start(self, args) -> None:
         self.settings.require_key()
-        names = args.types or list(JOB_TYPES)
+        names = args.types or list(SERVICES)
         running = {name for name in names if self.store.is_alive(name)}
         background.start(self.store, names, self.log_dir)
         for name in names:
@@ -54,7 +54,7 @@ class App:
                 print(name, f"KHÔNG BẬT ĐƯỢC, xem {self.log_dir / name}.log")
 
     def stop(self, args) -> None:
-        names = args.types or list(JOB_TYPES)
+        names = args.types or list(SERVICES)
         background.stop(self.store, names)
         for name in names:
             print(name, "đang làm nốt việc rồi tắt" if self.store.is_alive(name) else "đã tắt")
@@ -63,7 +63,7 @@ class App:
         if args.id is not None:
             self._show_job(args.id)
             return
-        states = (f"{name} {'BẬT' if self.store.is_alive(name) else 'tắt'}" for name in JOB_TYPES)
+        states = (f"{name} {'BẬT' if self.store.is_alive(name) else 'tắt'}" for name in SERVICES)
         print("worker:", ", ".join(states))
         print(f"hôm nay: {self.store.spent_today():.3f} / {self.settings.daily_limit:g} USD (ước tính)")
         for job in self.store.recent():
@@ -109,6 +109,7 @@ class App:
 
 def build_parser() -> argparse.ArgumentParser:
     types = ", ".join(f"{job_type.name} ({job_type.description})" for job_type in JOB_TYPES.values())
+    types += "; tra_loi (trả lời khách trên Facebook, chỉ dùng với bat, tat, chay)"
     parser = argparse.ArgumentParser(prog="muse", description="Worker cho các API Muse của Meta. Loại: " + types)
     commands = parser.add_subparsers(required=True, metavar="lệnh")
 
@@ -126,7 +127,7 @@ def build_parser() -> argparse.ArgumentParser:
         command(name, handler, text).add_argument("types", nargs="*", metavar="loại", help="bỏ trống = tất cả")
 
     run = command("chay", App.run, "chạy một worker ngay tại đây")
-    run.add_argument("type", choices=JOB_TYPES, metavar="loại")
+    run.add_argument("type", choices=SERVICES, metavar="loại")
     run.add_argument("--het", dest="until_empty", action="store_true", help="hết việc thì thoát")
 
     command("xem", App.show, "xem worker, tiền và các việc").add_argument("id", nargs="?", type=int, metavar="mã")
@@ -147,7 +148,7 @@ def main() -> None:
         stream.reconfigure(encoding="utf-8")
     parser = build_parser()
     args = parser.parse_args()
-    if unknown := set(getattr(args, "types", [])) - set(JOB_TYPES):
+    if unknown := set(getattr(args, "types", [])) - set(SERVICES):
         parser.error(f"không có loại {', '.join(sorted(unknown))}")
     try:
         args.handler(App(Settings.load()), args)

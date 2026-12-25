@@ -107,11 +107,19 @@ class Bench:
     def __init__(self, meta: FakeMeta, folder):
         self.meta = meta
         self.folder = folder
+        self.facebook_url = "http://127.0.0.1:9"  # không bao giờ chạm Facebook thật
         self.settings = self._settings(3.0)
         self.store = JobStore(self.settings.data_dir, 3.0)
 
     def _settings(self, daily_limit: float) -> Settings:
-        return Settings(KEY, self.meta.url, daily_limit, self.folder / "kho", self.folder / "ket_qua")
+        return Settings(
+            KEY,
+            self.meta.url,
+            daily_limit,
+            self.folder / "kho",
+            self.folder / "ket_qua",
+            self.facebook_url,
+        )
 
     def add(self, job_type: str, body: dict) -> int:
         body, estimate = JOB_TYPES[job_type].prepare(body, self.folder)

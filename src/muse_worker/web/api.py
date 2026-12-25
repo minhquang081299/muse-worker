@@ -8,29 +8,30 @@ from ..config import Settings
 from ..errors import InvalidJob
 from ..jobs import JOB_TYPES
 from ..media import is_local, media_fields
+from ..services import SERVICES
 from ..store import STATUS_LABELS, Job, JobStore, Status
+from .channels import ChannelApi
+from .errors import NotFound
 
 MAX_UPLOAD = 200_000_000
-
-
-class NotFound(Exception):
-    pass
 
 
 class WebApi:
     def __init__(self, settings: Settings, store: JobStore):
         self._settings = settings
         self._store = store
+        self.channels = ChannelApi(settings)
         self._uploads = settings.data_dir / "tai_len"
         self._uploads.mkdir(parents=True, exist_ok=True)
 
     def state(self) -> dict:
         return {
-            "workers": {name: self._store.is_alive(name) for name in JOB_TYPES},
+            "workers": {name: self._store.is_alive(name) for name in SERVICES},
             "spent": self._store.spent_today(),
             "limit": self._settings.daily_limit,
             "has_key": bool(self._settings.api_key),
             "can_manage": not self._settings.external_workers,
+            "waiting": self.channels.waiting(),
             "jobs": [self._describe(job) for job in reversed(self._store.recent(60))],
         }
 
@@ -53,7 +54,7 @@ class WebApi:
     def set_workers(self, request: dict) -> dict:
         if self._settings.external_workers:
             raise InvalidJob("worker do Docker quản lý: dùng docker compose up -d hoặc stop")
-        names = [name for name in request.get("types") or JOB_TYPES if name in JOB_TYPES]
+        names = [name for name in request.get("types") or SERVICES if name in SERVICES]
         if request.get("on") is True:
             self._settings.require_key()
             background.start(self._store, names, self._settings.data_dir / "log")
@@ -87,13 +88,15 @@ class WebApi:
         if job_type not in JOB_TYPES or not isinstance(body, dict):
             raise InvalidJob("yêu cầu không hợp lệ")
         self._only_uploads(body)
+        source = body.pop("from_job", None)  # đăng file kết quả của một việc khác
+        if isinstance(source, list) and len(source) == 2 and all(type(number) is int for number in source):
+            body["file"] = str(self.result_file(*source))
         return job_type, *JOB_TYPES[job_type].prepare(body, self._uploads)
 
     def _only_uploads(self, body: dict) -> None:
         """Trang web chỉ được dùng file đã tải lên, không đọc được file khác trên máy."""
         paths = [node[name] for node, name in media_fields(body) if is_local(node[name])]
-        if isinstance(body.get("audio"), str):
-            paths.append(body["audio"])
+        paths += [body[name] for name in ("audio", "file") if isinstance(body.get(name), str)]
         if any((self._uploads / path).resolve().parent != self._uploads.resolve() for path in paths):
             raise InvalidJob("chỉ dùng được file đã chọn trên giao diện")
 
@@ -122,7 +125,7 @@ class WebApi:
 
 def _title(job: Job) -> str:
     """Câu người dùng đã viết, để nhận ra việc trong danh sách."""
-    content = job.body.get("prompt") or job.body.get("input") or ""
+    content = job.body.get("prompt") or job.body.get("message") or job.body.get("input") or ""
     if isinstance(content, list):
         content = content[-1].get("content", "") if isinstance(content[-1], dict) else ""
     if isinstance(content, list):

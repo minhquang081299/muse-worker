@@ -2,11 +2,11 @@
 import json
 import sqlite3
 import time
-from collections.abc import Iterator
-from contextlib import contextmanager
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
+
+from . import database
 
 LEASE = 120  # giây; worker im lâu hơn thế thì coi như đã chết
 ALIVE = 30  # giây; nhịp tim cũ hơn thế thì worker không còn chạy
@@ -96,30 +96,12 @@ class Job:
 
 class JobStore:
     def __init__(self, data_dir: Path, daily_limit: float):
-        data_dir.mkdir(parents=True, exist_ok=True)
         self._path = data_dir / "jobs.db"
         self._daily_limit = daily_limit
-        connection = sqlite3.connect(self._path, timeout=30)
-        try:
-            connection.execute("PRAGMA journal_mode=WAL")
-            connection.executescript(SCHEMA)
-        finally:
-            connection.close()
+        database.create(self._path, SCHEMA)
 
-    @contextmanager
-    def _transaction(self) -> Iterator[sqlite3.Connection]:
-        connection = sqlite3.connect(self._path, timeout=30, isolation_level=None)
-        connection.row_factory = sqlite3.Row
-        try:
-            connection.execute("BEGIN IMMEDIATE")
-            yield connection
-            connection.execute("COMMIT")
-        except BaseException:
-            if connection.in_transaction:
-                connection.execute("ROLLBACK")
-            raise
-        finally:
-            connection.close()
+    def _transaction(self):
+        return database.transaction(self._path)
 
     # ---- việc
 
