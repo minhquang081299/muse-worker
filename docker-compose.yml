@@ -1,0 +1,27 @@
+# Một môi trường khép kín cho một project: container, mạng, hàng đợi đều mang tên COMPOSE_PROJECT_NAME trong .env.
+# Mỗi loại API một container riêng, dùng chung hàng đợi. Khóa lấy từ .env lúc chạy, không nằm trong image.
+name: muse-worker                 # dùng khi .env không đặt COMPOSE_PROJECT_NAME
+
+x-worker: &worker
+  image: ${COMPOSE_PROJECT_NAME:-muse-worker}
+  build: .
+  env_file: .env
+  environment: { MUSE_KHO: /kho, MUSE_KET_QUA: /ket_qua }
+  volumes:
+    - kho:/kho                 # hàng đợi: để trong volume của Docker, SQLite không ổn định trên thư mục Windows
+    - ./viec:/viec:ro          # file JSON và ảnh, video, tiếng đầu vào
+    - ./ket_qua:/ket_qua       # kết quả tải về
+  restart: unless-stopped
+  stop_grace_period: 6m        # chờ gửi nốt việc đang dở, khỏi mất dấu việc đã trả tiền
+  logging: { driver: json-file, options: { max-size: 5m, max-file: "3" } }
+
+services:
+  video: { <<: *worker, command: [chay, video] }
+  anh: { <<: *worker, command: [chay, anh] }
+  nghe: { <<: *worker, command: [chay, nghe] }
+  van_ban: { <<: *worker, command: [chay, van_ban] }
+  tach: { <<: *worker, command: [chay, tach] }
+  muse: { <<: *worker, restart: "no", profiles: [lenh] }      # chạy lệnh: docker compose run --rm muse xem
+
+volumes:
+  kho:

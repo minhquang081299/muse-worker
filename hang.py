@@ -5,7 +5,8 @@ import json, os, sqlite3, time
 from contextlib import contextmanager
 from pathlib import Path
 import moi_truong
-GOC = Path(os.environ.get("MUSE_KHO") or Path(__file__).resolve().parent / "du_lieu").resolve(); TRAN = float(os.environ.get("MUSE_TRAN_NGAY", "3"))     # USD/ngày
+GOC = Path(os.environ.get("MUSE_KHO") or Path(__file__).resolve().parent / "du_lieu").resolve(); TRAN = float(os.environ.get("MUSE_TRAN_NGAY") or 3)     # USD/ngày
+KET_QUA = Path(os.environ.get("MUSE_KET_QUA") or GOC / "ket_qua").resolve()
 HAN = 120                                                 # worker im quá chừng này giây coi như đã chết
 
 @contextmanager

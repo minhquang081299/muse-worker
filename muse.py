@@ -6,7 +6,7 @@
   lai <mã> [--chac] | huy <mã>      gửi lại việc hỏng (việc 'nghi_van' cần --chac vì có thể trả tiền lần hai) | bỏ việc chưa gửi
 Loại: video, anh (tạo; có 'images' là sửa), nghe (giọng nói -> chữ), van_ban, tach (SAM: tách vật thể)
 Tiền thật. Trần mặc định 3 USD/ngày, đổi bằng biến MUSE_TRAN_NGAY."""
-import json, os, subprocess, sys, threading, time, traceback
+import json, os, random, signal, subprocess, sys, threading, time, traceback
 from pathlib import Path
 sys.stdout.reconfigure(encoding="utf-8", line_buffering=True); sys.path.insert(0, str(Path(__file__).resolve().parent))
 import api, hang
@@ -18,10 +18,11 @@ def song(loai):
     with hang.mo() as c: r = c.execute("SELECT * FROM tho WHERE loai=?", (loai,)).fetchone()
     return dict(r) if r and r["nhip"] > time.time() - 30 else None
 def chay(loai):
-    pid = os.getpid(); ten = f"{loai}-{pid}"; dang = [None]; nghi = threading.Event()
+    pid = random.getrandbits(40); ten = f"{loai}-{pid}"; dang = [None]; nghi = threading.Event(); het = threading.Event()      # mã ngẫu nhiên: trong Docker mọi worker đều là pid 1
+    signal.signal(signal.SIGTERM, lambda *_: het.set())          # docker stop: làm nốt việc đang gửi rồi mới thoát
     with hang.mo() as c:
         r = c.execute("SELECT * FROM tho WHERE loai=?", (loai,)).fetchone()
-        if r and r["nhip"] > time.time() - 30: sys.exit(f"worker {loai} đang chạy (pid {r['pid']})")
+        if r and r["nhip"] > time.time() - 30: sys.exit(f"worker {loai} đang chạy")
         c.execute("REPLACE INTO tho VALUES(?,?,?,0)", (loai, pid, time.time()))
     def nhip():
         while not nghi.wait(5):
@@ -34,12 +35,12 @@ def chay(loai):
     try:
         while True:
             with hang.mo() as c: dung = c.execute("SELECT dung FROM tho WHERE loai=?", (loai,)).fetchone()[0]
-            if dung: break
+            if dung or het.is_set(): break
             v = hang.nhan(loai, ten)
             if not v:
                 if "--het" in CO and not any(j["loai"] == loai and j["tt"] in ("cho", "gui", "doi", "tim") and not (j["loi"] or "").startswith("chờ: vượt trần") for j in hang.doc()): break
                 time.sleep(1); continue
-            j, viec = v; dang[0] = j["id"]; D = hang.GOC / "ket_qua" / f"{j['id']:05d}_{loai}"
+            j, viec = v; dang[0] = j["id"]; D = hang.KET_QUA / f"{j['id']:05d}_{loai}"
             try: k = api.gui(j, D) if viec == "gui" else api.hoi(j, D) if viec == "hoi" else api.tim(j, D, {x["xa"] for x in hang.doc()})
             except api.Loi as e:
                 if e.kieu == "thu_lai" and (j["lan"] < 6 or viec != "gui"): k = dict(tt="cho" if viec == "gui" else j["tt"], lan=j["lan"] + 1, lan_sau=time.time() + (e.cho or min(600, 10 * 2 ** min(j["lan"], 6))), loi=str(e))

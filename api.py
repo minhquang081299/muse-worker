@@ -3,7 +3,7 @@ import base64, json, math, mimetypes, os, subprocess, time
 from pathlib import Path
 import requests
 import moi_truong
-URL = os.environ.get("MUSE_URL", "https://api.meta.ai/v1")
+URL = os.environ.get("MUSE_URL") or "https://api.meta.ai/v1"
 MODEL = {"video": "muse-video-2.0", "anh": "muse-image-2.0", "nghe": "muse-voice-transcribe-1.0", "van_ban": "muse-spark-1.3", "tach": "sam-3.1"}
 GIA_CHU = {"muse-wonder-1.0": (4, 20), "muse-spark-1.3": (1.25, 4.25), "muse-spark-1.2": (1.25, 4.25), "muse-spark-1.1": (1.25, 4.25), "muse-ember-1.1": (.07, .35), "muse-ember-1.0": (.3, 1.5)}      # USD / 1 triệu token (vào, ra)
 class Loi(Exception):

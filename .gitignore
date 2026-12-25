@@ -5,3 +5,7 @@ du_lieu/
 __pycache__/
 .venv/
 .pytest_cache/
+viec/*
+!viec/vi_du_anh.json
+ket_qua/*
+!ket_qua/.gitkeep
