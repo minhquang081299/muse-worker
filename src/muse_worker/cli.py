@@ -1,6 +1,7 @@
 """Các lệnh cho người dùng."""
 import argparse
 import json
+import signal
 import sys
 from pathlib import Path
 
@@ -8,19 +9,10 @@ from . import background
 from .config import Settings
 from .errors import ConfigError, InvalidJob
 from .jobs import JOB_TYPES
-from .store import JobStore, Status
+from .store import STATUS_LABELS, JobStore, Status
+from .web.api import WebApi
+from .web.server import create_server
 from .worker import Worker
-
-STATUS_LABELS = {
-    Status.QUEUED: "chờ",
-    Status.SENDING: "đang gửi",
-    Status.RUNNING: "đang làm",
-    Status.RECONCILING: "đang dò",
-    Status.DONE: "xong",
-    Status.FAILED: "hỏng",
-    Status.UNCERTAIN: "nghi vấn",
-    Status.CANCELLED: "đã hủy",
-}
 
 
 class App:
@@ -52,10 +44,7 @@ class App:
         self.settings.require_key()
         names = args.types or list(JOB_TYPES)
         running = {name for name in names if self.store.is_alive(name)}
-        for name in names:
-            if name not in running:
-                background.spawn(name, self.log_dir)
-        background.wait_until(lambda: all(map(self.store.is_alive, names)), 15)
+        background.start(self.store, names, self.log_dir)
         for name in names:
             if name in running:
                 print(name, "đang chạy sẵn")
@@ -66,9 +55,7 @@ class App:
 
     def stop(self, args) -> None:
         names = args.types or list(JOB_TYPES)
-        for name in names:
-            self.store.request_stop(name)
-        background.wait_until(lambda: not any(map(self.store.is_alive, names)), 20)
+        background.stop(self.store, names)
         for name in names:
             print(name, "đang làm nốt việc rồi tắt" if self.store.is_alive(name) else "đã tắt")
 
@@ -93,20 +80,31 @@ class App:
                 print(f"{name}: {value}")
 
     def retry(self, args) -> None:
-        allowed = (Status.FAILED, Status.CANCELLED) + ((Status.UNCERTAIN,) if args.sure else ())
-        self._change(args.id, allowed, Status.QUEUED)
+        self._report(self.store.retry(args.id, sure=args.sure))
 
     def cancel(self, args) -> None:
-        self._change(args.id, (Status.QUEUED,), Status.CANCELLED)
+        self._report(self.store.cancel(args.id))
 
-    def _change(self, job_id: int, allowed: tuple[Status, ...], new: Status) -> None:
-        old = self.store.change_status(job_id, allowed, new)
+    @staticmethod
+    def _report(result: tuple[Status | None, bool]) -> None:
+        old, changed = result
         if old is None:
             sys.exit("không có việc này")
-        if old not in allowed:
+        if not changed:
             hint = " (có thể đã trả tiền; chắc chắn thì thêm --chac)" if old == Status.UNCERTAIN else ""
             sys.exit(f"việc đang ở trạng thái '{STATUS_LABELS[old]}', không làm được{hint}")
         print("xong")
+
+    def web(self, args) -> None:
+        server = create_server(WebApi(self.settings, self.store), args.host, args.port)
+        signal.signal(signal.SIGTERM, lambda *_: sys.exit())  # docker stop
+        print(f"giao diện: http://127.0.0.1:{args.port}  (Ctrl+C để tắt)", flush=True)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
+        finally:
+            server.server_close()
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -138,6 +136,9 @@ def build_parser() -> argparse.ArgumentParser:
         "--chac", dest="sure", action="store_true", help="gửi lại cả việc nghi vấn (có thể trả tiền lần hai)"
     )
     command("huy", App.cancel, "bỏ việc chưa gửi").add_argument("id", type=int, metavar="mã")
+    web = command("web", App.web, "mở giao diện trên trình duyệt")
+    web.add_argument("--port", type=int, default=8787, metavar="cổng")
+    web.add_argument("--host", default="127.0.0.1", help=argparse.SUPPRESS)  # chỉ dùng bên trong Docker
     return parser
 
 

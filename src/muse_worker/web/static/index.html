@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Muse Worker</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<aside class="side">
+  <h1>Muse Worker</h1>
+  <nav id="nav" aria-label="Loại việc"></nav>
+  <div class="money">
+    <div class="row"><span>Hôm nay</span><b id="spent">…</b></div>
+    <progress id="meter" max="1" value="0" aria-label="Tiền đã dùng so với trần ngày"></progress>
+    <small id="limit"></small>
+  </div>
+</aside>
+<main>
+  <div id="notice" class="notice" role="status" hidden></div>
+  <header>
+    <div><h2 id="title"></h2><p id="hint"></p></div>
+    <button id="new-chat" type="button" hidden>Cuộc mới</button>
+    <button id="power" type="button" hidden></button>
+  </header>
+  <section id="chat" class="chat" hidden>
+    <div id="messages" class="messages" aria-live="polite"></div>
+    <form id="chat-form" class="composer">
+      <textarea id="chat-input" rows="2" placeholder="Nhắn cho Muse…" aria-label="Tin nhắn"></textarea>
+      <div class="row">
+        <select id="chat-model" aria-label="Model">
+          <option value="muse-spark-1.3">Muse Spark 1.3</option>
+          <option value="muse-ember-1.1">Muse Ember 1.1 (rẻ nhất)</option>
+          <option value="muse-wonder-1.0">Muse Wonder 1.0 (mạnh nhất)</option>
+        </select>
+        <small id="chat-price"></small>
+        <button id="chat-send" class="primary">Gửi</button>
+      </div>
+    </form>
+  </section>
+  <div id="work" class="work" hidden>
+    <form id="form" class="card"></form>
+    <section class="results" aria-label="Các việc"><div id="jobs"></div></section>
+  </div>
+</main>
+<script src="app.js" type="module"></script>
+</body>
+</html>

@@ -6,6 +6,8 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
+from .store import JobStore
+
 
 def spawn(job_type: str, log_dir: Path) -> None:
     log_dir.mkdir(parents=True, exist_ok=True)
@@ -20,6 +22,19 @@ def spawn(job_type: str, log_dir: Path) -> None:
             subprocess.Popen(command, creationflags=flags | subprocess.CREATE_BREAKAWAY_FROM_JOB, **options)
         except OSError:
             subprocess.Popen(command, creationflags=flags, **options)
+
+
+def start(store: JobStore, names: list[str], log_dir: Path) -> None:
+    for name in names:
+        if not store.is_alive(name):
+            spawn(name, log_dir)
+    wait_until(lambda: all(map(store.is_alive, names)), 15)
+
+
+def stop(store: JobStore, names: list[str]) -> None:
+    for name in names:
+        store.request_stop(name)
+    wait_until(lambda: not any(map(store.is_alive, names)), 20)
 
 
 def wait_until(condition: Callable[[], bool], seconds: float) -> bool:

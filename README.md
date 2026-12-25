@@ -36,12 +36,25 @@ muse-worker huy <mã>                             # bỏ việc chưa gửi
 
 File JSON là đúng nội dung (body) của API Meta. `image_url`, `audio_url`, `video_url` có thể là đường dẫn trên máy, tính từ thư mục chứa file JSON; worker tự chuyển hoặc tải lên. Riêng `nghe` ghi file vào `audio`. Kết quả nằm ở `du_lieu/ket_qua/`.
 
+## Giao diện web
+
+```
+muse-worker web                                     # rồi mở http://127.0.0.1:8787, đổi cổng bằng --port
+```
+
+Với Docker thì giao diện bật sẵn cùng `docker compose up -d`, đổi cổng bằng `MUSE_WEB_PORT` trong `.env`.
+
+- **Chat** với Muse, nhớ cả cuộc đang mở. Cuộc chat lưu trong trình duyệt; mỗi tin gửi lại cả đoạn trước nên cuộc càng dài càng tốn.
+- **Video, Ảnh, Nghe, Tách vật thể:** chọn file, xem giá tối đa trước khi gửi, xem và tải kết quả, hủy hoặc gửi lại việc.
+- Mọi việc vẫn đi qua hàng đợi, nên worker phải đang bật và trần tiền mỗi ngày vẫn có hiệu lực.
+- Chỉ mở được trên chính máy này. Giao diện **không có mật khẩu**, đừng đưa cổng này ra mạng ngoài.
+
 ## Chạy bằng Docker
 
 Không cần cài Python hay FFmpeg. Chép `.env.example` thành `.env`, điền khóa, rồi:
 
 ```
-docker compose up -d --build                                    # bật cả 5 worker (hoặc: up -d --build video anh)
+docker compose up -d --build                                    # bật cả 5 worker và giao diện (hoặc: up -d --build web van_ban)
 docker compose run --rm muse them anh /viec/vi_du_anh.json --xem   # chỉ báo giá
 docker compose run --rm muse them anh /viec/vi_du_anh.json
 docker compose run --rm muse xem
@@ -49,7 +62,7 @@ docker compose logs -f video
 docker compose stop                                             # tắt, làm nốt việc đang gửi
 ```
 
-**Mỗi project một môi trường độc lập:** chép (hoặc clone) kho này vào project, đặt `COMPOSE_PROJECT_NAME` khác nhau trong `.env`. Container, mạng, hàng đợi, khóa, trần tiền, thư mục `viec/` và `ket_qua/` đều tách riêng, không mở cổng nào ra ngoài. Hai project dùng chung một khóa thì vẫn chung giới hạn tốc độ của Meta.
+**Mỗi project một môi trường độc lập:** chép (hoặc clone) kho này vào project, đặt `COMPOSE_PROJECT_NAME` khác nhau trong `.env`. Container, mạng, hàng đợi, khóa, trần tiền, thư mục `viec/` và `ket_qua/` đều tách riêng. Cổng giao diện chỉ mở trên máy này; mỗi project đặt một `MUSE_WEB_PORT` khác nhau. Hai project dùng chung một khóa thì vẫn chung giới hạn tốc độ của Meta.
 
 - Để file JSON và ảnh, video, tiếng trong thư mục `viec/`; trong JSON ghi đường dẫn tính từ file đó (`"image_url": "anh.png"`). Container không thấy file nằm ngoài `viec/`.
 - Kết quả nằm trong `ket_qua/`. Hàng đợi nằm trong volume `kho`: `docker compose down` vẫn giữ, `down -v` thì **mất hàng đợi và lịch sử**.

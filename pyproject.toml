@@ -18,6 +18,9 @@ muse-worker = "muse_worker.cli:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+muse_worker = ["web/static/*"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 

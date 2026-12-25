@@ -40,6 +40,7 @@ class Settings:
     daily_limit: float
     data_dir: Path
     result_dir: Path
+    external_workers: bool = False  # Docker bật tắt worker, không phải chương trình này
 
     @classmethod
     def load(cls, env_file: Path = Path(".env")) -> "Settings":
@@ -59,6 +60,7 @@ class Settings:
             daily_limit=daily_limit,
             data_dir=data_dir,
             result_dir=Path(get("MUSE_KET_QUA") or data_dir / "ket_qua").resolve(),
+            external_workers=get("MUSE_WORKER_NGOAI") == "1",
         )
 
     def require_key(self) -> None:

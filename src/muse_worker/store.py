@@ -25,6 +25,16 @@ class Status(StrEnum):
     CANCELLED = "cancelled"
 
 
+STATUS_LABELS = {
+    Status.QUEUED: "chờ",
+    Status.SENDING: "đang gửi",
+    Status.RUNNING: "đang làm",
+    Status.RECONCILING: "đang dò",
+    Status.DONE: "xong",
+    Status.FAILED: "hỏng",
+    Status.UNCERTAIN: "nghi vấn",
+    Status.CANCELLED: "đã hủy",
+}
 ACTIVE = (Status.QUEUED, Status.SENDING, Status.RUNNING, Status.RECONCILING)
 
 SCHEMA = """
@@ -210,19 +220,27 @@ class JobStore:
         with self._transaction() as db:
             db.execute(f"UPDATE jobs SET {assignments} WHERE id=?", (*changes.values(), job_id))
 
-    def change_status(self, job_id: int, allowed: tuple[Status, ...], new: Status) -> Status | None:
-        """Người dùng đổi trạng thái. Trả về trạng thái cũ; chỉ đổi khi trạng thái cũ nằm trong `allowed`."""
+    def retry(self, job_id: int, sure: bool = False) -> tuple[Status | None, bool]:
+        """Xếp lại việc hỏng. Việc nghi vấn có thể đã trả tiền nên cần `sure`."""
+        allowed = (Status.FAILED, Status.CANCELLED) + ((Status.UNCERTAIN,) if sure else ())
+        return self._change_status(job_id, allowed, Status.QUEUED)
+
+    def cancel(self, job_id: int) -> tuple[Status | None, bool]:
+        return self._change_status(job_id, (Status.QUEUED,), Status.CANCELLED)
+
+    def _change_status(self, job_id: int, allowed: tuple[Status, ...], new: Status) -> tuple[Status | None, bool]:
+        """Trả về (trạng thái cũ hoặc None nếu không có việc này, có đổi được không)."""
         with self._transaction() as db:
             row = db.execute("SELECT status FROM jobs WHERE id=?", (job_id,)).fetchone()
             if row is None:
-                return None
+                return None, False
             old = Status(row["status"])
             if old in allowed:
                 db.execute(
                     "UPDATE jobs SET status=?, attempts=0, not_before=0, error=NULL, remote_id=NULL WHERE id=?",
                     (new, job_id),
                 )
-            return old
+            return old, old in allowed
 
     # ---- worker
 

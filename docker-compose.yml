@@ -21,6 +21,11 @@ services:
   nghe: { <<: *worker, command: [chay, nghe] }
   van_ban: { <<: *worker, command: [chay, van_ban] }
   tach: { <<: *worker, command: [chay, tach] }
+  web:                         # giao diện: http://127.0.0.1:8787, chỉ mở được trên máy này
+    <<: *worker
+    command: [web, --host, 0.0.0.0]
+    ports: ["127.0.0.1:${MUSE_WEB_PORT:-8787}:8787"]
+    stop_grace_period: 10s
   muse: { <<: *worker, restart: "no", profiles: [lenh] }      # chạy lệnh: docker compose run --rm muse xem
 
 volumes:
